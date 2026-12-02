@@ -213,9 +213,11 @@ function pintarIncidentes() {
   </div>`).join('');
 }
 
-// WebSockets del front y componentes del equipo (la app y la impresora de un tótem).
+// WebSockets del front y componentes del equipo (la app, la impresora y la red de un tótem).
+// "Red → UDT-tramites, API_TICKET (test.dts.lat:3020)" se acorta a "Red → test.dts.lat:3020".
+const nombreCorto = (n) => n.replace(/^Red → .*\((.*)\)$/, 'Red → $1');
 function celdaSockets(p) {
-  const todos = [...p.componentes.map((c) => ({ ...c, url: 'componente del equipo' })), ...p.sockets];
+  const todos = [...p.componentes.map((c) => ({ ...c, url: c.nombre, nombre: nombreCorto(c.nombre) })), ...p.sockets];
   if (!todos.length) return '<span class="chico">ninguna</span>';
   return todos.map((s) => `<span class="ws ${s.ok ? 'ok' : 'caido'}" title="${esc(s.url)}${s.error ? ' — ' + esc(s.error) : ''}">${esc(s.nombre)}${s.ok ? '' : ' · ' + hace(s.desde).replace('hace ', '')}</span>`).join('');
 }
@@ -259,7 +261,7 @@ function pintarTabla() {
     const malas = ps.filter((p) => p.nivel === 'error').length;
     return `<tr class="grupo"><td colspan="11">${esc(cap(srv))}<span class="cuenta">${ps.length} pantallas${malas ? ` · <span style="color:var(--error)">${malas} con problemas</span>` : ''}</span></td></tr>` +
       ps.map((p) => `<tr data-id="${esc(p.id)}" style="cursor:pointer">
-        <td><span class="nombre">${esc(p.nombre)}</span>${p.demo ? ' <span class="chico" style="display:inline">(demo)</span>' : ''}<span class="chico">${esc(p.nombreTipo)}${Object.keys(p.ids).length ? ' · ' + Object.entries(p.ids).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(' · ') : ''}</span></td>
+        <td><span class="nombre">${esc(p.nombre)}</span>${p.demo ? ' <span class="chico" style="display:inline">(demo)</span>' : ''}<span class="chico">${esc(p.nombreTipo)}${Object.keys(p.ids).length ? ' · ' + Object.entries(p.ids).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(' · ') : ''}</span>${p.tickets ? `<span class="chico">🎫 ${p.tickets.hoy} ${p.tickets.hoy === 1 ? 'ticket' : 'tickets'} hoy${p.tickets.ultimo ? ` · último ${hace(p.tickets.ultimo)}` : ''}${p.tickets.fallidas15 ? ` · <span style="color:var(--error);font-weight:700">${p.tickets.fallidas15} fallidas</span>` : ''}</span>` : ''}</td>
         <td><span class="estado ${p.nivel}">${esc(p.detalle)}</span>${p.porServidor ? '<span class="chico">la caída es del servidor, no de la pantalla</span>' : ''}</td>
         <td>${celdaSockets(p)}</td>
         <td>${celdaAudio(p)}</td>
@@ -316,6 +318,11 @@ function pintarDetalle() {
       <dt>Última carga</dt><dd>${p.carga ? `${ms(p.carga.totalMs)} total · servidor ${ms(p.carga.ttfbMs)} · DOM ${ms(p.carga.domMs)}` : '—'}</dd>
       <dt>Id del equipo</dt><dd class="mono">${esc(p.id)}</dd>
     </dl>
+    ${p.tickets ? `<h4>Tickets</h4><dl class="datos">
+      <dt>Impresos hoy</dt><dd><b>${p.tickets.hoy}</b></dd>
+      <dt>Último impreso</dt><dd>${p.tickets.ultimo ? `${fecha(p.tickets.ultimo)} (${hace(p.tickets.ultimo)})` : '—'}</dd>
+      <dt>Impresiones fallidas</dt><dd>${p.tickets.fallidas15} en 15 min · ${p.tickets.fallidas60} en la última hora</dd>
+    </dl><p class="chico">Se cuentan desde el log de la aplicación; el contenido de los tickets no se lee ni se envía.</p>` : ''}
     ${p.componentes.length ? `<h4>Componentes del equipo</h4><table><thead><tr><th>Componente</th><th>Estado</th><th>Detalle</th></tr></thead><tbody>${p.componentes.map((c) => `<tr><td>${esc(c.nombre)}</td><td><span class="estado ${c.ok ? 'ok' : 'error'}">${c.ok ? 'Responde' : 'No responde'} ${hace(c.desde)}</span></td><td class="chico" style="display:table-cell">${esc(c.error) || '—'}</td></tr>`).join('')}</tbody></table>` : ''}
     <h4>WebSockets</h4>
     ${p.sockets.length ? `<table><thead><tr><th>Destino</th><th>Estado</th><th class="num">Caídas</th><th>Último error</th></tr></thead><tbody>${p.sockets.map((s) => `<tr><td>${esc(s.nombre)}<span class="chico mono">${esc(s.url)}</span></td><td><span class="estado ${s.ok ? 'ok' : 'error'}">${s.ok ? 'Conectado' : 'Desconectado'} ${hace(s.desde)}</span></td><td class="num">${s.caidas}</td><td class="chico" style="display:table-cell">${esc(s.error) || '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="vacio">Esta página no abrió WebSockets (o rum.js cargó después de crearlos).</p>'}

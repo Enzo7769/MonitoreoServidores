@@ -34,6 +34,7 @@ const POR_DEFECTO = {
   llamadasMin: 5, // ventana para juzgar las llamadas a APIs
   fallosUmbral: 3, // fallos de un mismo endpoint en esa ventana: error si ninguna salió bien, aviso si algunas sí
   audioMin: 15, // si la voz o el sonido fallaron en estos minutos y no volvieron a sonar: error
+  ticketsSinMin: 60, // tótem sin imprimir tickets por más de N min dentro de "horario" (solo si hay horario): aviso
   horario: null, // { "dias": [1,2,3,4,5,6], "desde": "07:00", "hasta": "21:00" } (0 = domingo). null = siempre
   olvidarDias: 7, // pantallas sin reportes por más de N días se borran solas
   retencionEventosDias: 30,
@@ -168,6 +169,7 @@ class Pantallas {
     if (Array.isArray(m.s)) p.sockets = this.leerSockets(m.s, p.sockets, ahora);
     if (Array.isArray(m.ll)) this.registrarLlamadas(p, m.ll, ahora);
     if (Array.isArray(m.au)) this.registrarAudio(p, m.au, ahora);
+    if (m.tk && typeof m.tk === 'object') this.registrarTickets(p, m.tk, ahora);
     if (Array.isArray(m.co)) {
       const antes = new Map((p.componentes || []).map((c) => [c.nombre, c.ok]));
       p.componentes = this.leerComponentes(m.co, ahora);
@@ -316,13 +318,67 @@ class Pantallas {
   }
 
   // co: [{ n, ok, h, e }] = partes de un equipo que no son WebSockets (la app, el servicio de impresora…).
+  // u (opcional) = URL del destino cuando el componente es la conexión a una API ("Red → …").
   leerComponentes(lista, ahora) {
-    return lista.slice(0, 10).map((c) => ({
-      nombre: texto(c?.n, 80) || 'Componente',
-      ok: c?.ok === true,
-      desde: ahora - (entero(c?.h, 365 * 86400e3) ?? 0),
-      error: texto(c?.e, 200),
-    }));
+    return lista.slice(0, 12).map((c) => {
+      const url = texto(c?.u, 200);
+      const destino = url ? destinoSocket(url) : null;
+      return {
+        nombre: texto(c?.n, 120) || 'Componente',
+        ok: c?.ok === true,
+        desde: ahora - (entero(c?.h, 365 * 86400e3) ?? 0),
+        error: texto(c?.e, 200),
+        ...(destino ? { host: destino.host, puerto: destino.puerto } : {}),
+      };
+    });
+  }
+
+  // tk: { hoy, h, f } = tickets impresos hoy, hace cuánto el último y fallidas desde el envío anterior.
+  registrarTickets(p, tk, ahora) {
+    const t = p.tickets || { historialFallidas: [] };
+    t.hoy = entero(tk.hoy, 1e6) ?? t.hoy ?? 0;
+    const h = entero(tk.h, 30 * 86400e3);
+    if (h != null) t.ultimo = ahora - h;
+    const f = entero(tk.f, 1e4) || 0;
+    t.historialFallidas = [...(t.historialFallidas || []).filter(([x]) => ahora - x < 3600e3), ...(f ? [[ahora, f]] : [])];
+    if (f) this.anotar(p, ahora, 'llamada-falla', `${f} ${f === 1 ? 'impresión fallida' : 'impresiones fallidas'}`);
+    p.tickets = t;
+  }
+
+  // Texto y sugerencia según qué parte del equipo falla (la app, el servicio de impresión, la
+  // impresora de Windows o la conexión a una API).
+  describirComponente(c) {
+    if (/^Red /.test(c.nombre)) {
+      const enServidor = c.host ? this.ubicarSocket(c.host, c.puerto) : null;
+      const apis = c.nombre.replace(/^Red → /, '').replace(/\s*\(.*\)$/, '');
+      return {
+        detalle: `Sin conexión con ${apis} (${c.host}:${c.puerto})`,
+        causaExtra: enServidor?.nivel === 'ok'
+          ? ` Desde el monitor, en el servidor, esa API responde: el problema es la red entre este equipo y el servidor (o un firewall que no deja pasar el puerto ${c.puerto}).`
+          : enServidor?.nivel === 'error' ? ` El monitor también la ve caída en el servidor ${enServidor.servidor}.` : '',
+        sugerencia: `Revisa la red del equipo y que el firewall del servidor permita el puerto ${c.puerto} desde la sucursal. Mientras no llegue, el tótem no puede mostrar trámites ni entregar tickets.`,
+      };
+    }
+    if (/^Impresora /.test(c.nombre)) {
+      const e = c.error || '';
+      return {
+        detalle: `${c.nombre}: ${e || 'con problemas'}`,
+        causaExtra: '',
+        sugerencia: /papel/.test(e) ? 'Cambia el rollo de papel de la impresora.'
+          : /tapa/.test(e) ? 'Cierra bien la tapa de la impresora.'
+            : /atascad/.test(e) ? 'Revisa la impresora (papel atascado o apagada) y, si sigue igual, vacía la cola de impresión de Windows.'
+              : /instalada/.test(e) ? 'Revisa en Windows (Configuración > Impresoras) que la impresora esté instalada con el nombre del config.json del tótem.'
+                : 'Revisa que la impresora esté encendida, con el cable conectado y sin luces de error.',
+      };
+    }
+    if (/impresi[oó]n/i.test(c.nombre)) {
+      return { detalle: `${c.nombre} no responde`, causaExtra: '', sugerencia: 'Revisa en el equipo que el servicio de impresión esté corriendo (puerto 3005).' };
+    }
+    return { detalle: `${c.nombre} no responde`, causaExtra: '', sugerencia: 'Revisa en el equipo que la aplicación esté abierta; si se cerró, ábrela de nuevo.' };
+  }
+
+  fallidasEn(p, ms, ahora) {
+    return (p.tickets?.historialFallidas || []).filter(([x]) => ahora - x < ms).reduce((s, [, n]) => s + n, 0);
   }
 
   anotar(p, t, tipo, detalle) {
@@ -375,13 +431,22 @@ class Pantallas {
     const compCaidos = (p.componentes || []).filter((c) => !c.ok && ahora - c.desde > op.socketMin * 60e3);
     if (compCaidos.length) {
       const c = compCaidos[0];
+      const d = this.describirComponente(c);
       return {
         nivel: 'error', problema: 'componente', componentes: compCaidos,
-        detalle: `${c.nombre} no responde desde las ${reloj(c.desde, zona)}`,
-        causa: `En el equipo, ${compCaidos.map((x) => `${x.nombre}${x.error ? ` (${x.error})` : ''}`).join(', ')} no responde desde las ${reloj(c.desde, zona)}. El equipo sigue encendido y reportando, pero esa parte no funciona.`,
-        sugerencia: /impres/i.test(c.nombre)
-          ? 'Revisa en el equipo que el servicio de impresión esté corriendo y que la impresora esté encendida y con papel.'
-          : 'Revisa en el equipo que la aplicación esté abierta; si se cerró, ábrela de nuevo.',
+        detalle: `${d.detalle} desde las ${reloj(c.desde, zona)}`,
+        causa: `En el equipo, ${compCaidos.map((x) => `${x.nombre}${x.error ? ` (${x.error})` : ''}`).join('; ')}, desde las ${reloj(c.desde, zona)}. El equipo sigue encendido y reportando, pero esa parte no funciona.${d.causaExtra}`,
+        sugerencia: d.sugerencia,
+      };
+    }
+
+    // Tótem: varias impresiones fallidas seguidas → los pacientes se quedan sin ticket.
+    const fallidas15 = this.fallidasEn(p, 15 * 60e3, ahora);
+    if (fallidas15 >= op.fallosUmbral) {
+      return {
+        nivel: 'error', problema: 'impresion', detalle: `${fallidas15} impresiones fallidas en 15 min`,
+        causa: `La aplicación intentó imprimir y falló ${fallidas15} veces en los últimos 15 minutos: los pacientes sacan número pero no reciben el ticket en papel.`,
+        sugerencia: 'Revisa la impresora (papel, tapa, cable) y que el servicio de impresión (puerto 3005) esté corriendo.',
       };
     }
 
@@ -488,6 +553,25 @@ class Pantallas {
         sugerencia: sugerenciaAudio(a),
       };
     }
+    if (fallidas15 > 0) {
+      return {
+        nivel: 'aviso', problema: 'impresion-parcial', detalle: `${fallidas15} ${fallidas15 === 1 ? 'impresión fallida' : 'impresiones fallidas'} en 15 min`,
+        causa: `La aplicación no pudo imprimir ${fallidas15 === 1 ? 'un ticket' : `${fallidas15} tickets`} en los últimos 15 minutos.`,
+        sugerencia: 'Revisa la impresora (papel, tapa, cable); si se repite pasará a error.',
+      };
+    }
+    // Tótem sin imprimir en horario de atención (solo si rum.horario está configurado: de noche es normal).
+    if (p.tickets && op.horario && enHorario(ahora, op.horario, zona)) {
+      const desde = p.tickets.ultimo || p.primeraVez;
+      if (ahora - desde > op.ticketsSinMin * 60e3) {
+        return {
+          nivel: 'aviso', problema: 'sin-tickets',
+          detalle: p.tickets.ultimo ? `Sin imprimir tickets desde las ${reloj(p.tickets.ultimo, zona)}` : 'Sin tickets impresos todavía',
+          causa: `En horario de atención, el tótem lleva más de ${op.ticketsSinMin} min sin imprimir un ticket (${p.tickets.hoy || 0} hoy). Puede ser poca gente, o que los pacientes no logren sacar número.`,
+          sugerencia: 'Revisa si hay pacientes esperando sin ticket y prueba sacar uno en el tótem.',
+        };
+      }
+    }
     if (malas.length) {
       const { l, ok, f } = malas[0];
       return {
@@ -530,6 +614,7 @@ class Pantallas {
         carga: p.carga || null, memoriaMB: p.memoriaMB ?? null, bloqueoMaxMs: p.bloqueoMaxMs ?? null,
         sockets: p.sockets || [],
         componentes: p.componentes || [],
+        tickets: p.tickets ? { hoy: p.tickets.hoy || 0, ultimo: p.tickets.ultimo || null, fallidas15: this.fallidasEn(p, 15 * 60e3, ahora), fallidas60: this.fallidasEn(p, 3600e3, ahora) } : null,
         llamadas: (p.llamadas || []).map((l) => {
           const v5 = this.llamadasEn(l, op.llamadasMin * 60e3, ahora);
           const v60 = this.llamadasEn(l, 3600e3, ahora);
@@ -654,7 +739,14 @@ class Pantallas {
     for (const { p, est } of vivas) {
       if (est.problema === 'componente') {
         agregar(`pantalla:${p.id}:componente`, servidorDe(p), p.demo, {
-          alcance: 'pantalla', nivel: 'error', titulo: this.nombreDe(p), tipo: `${est.componentes.map((c) => c.nombre).join(', ')} no responde`,
+          alcance: 'pantalla', nivel: 'error', titulo: this.nombreDe(p), tipo: est.componentes.map((c) => this.describirComponente(c).detalle).join(' · '),
+          causa: est.causa, sugerencia: est.sugerencia, apis: [this.nombreDe(p)],
+        });
+      }
+      if (est.problema === 'impresion' || est.problema === 'impresion-parcial' || est.problema === 'sin-tickets') {
+        agregar(`pantalla:${p.id}:${est.problema}`, servidorDe(p), p.demo, {
+          alcance: 'pantalla', nivel: est.nivel, titulo: this.nombreDe(p),
+          tipo: est.problema === 'sin-tickets' ? 'Tótem sin imprimir tickets' : 'Impresiones fallidas',
           causa: est.causa, sugerencia: est.sugerencia, apis: [this.nombreDe(p)],
         });
       }

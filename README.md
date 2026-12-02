@@ -109,6 +109,7 @@ están en `https://`, el monitor tiene que tener `ssl.activo: true` o el navegad
 | `sinLatidoMin` | 3 | Minutos sin reportes para abrir incidente "Pantalla sin reportar" |
 | `socketMin` | 2 | Minutos con un WebSocket desconectado para abrir incidente |
 | `erroresUmbral` | 20 | Errores de JavaScript (incluye `console.error`) en 15 min para avisar |
+| `ticketsSinMin` | 60 | Tótem: aviso si lleva más de N min sin imprimir un ticket **dentro de `horario`** (sin `horario` no se evalúa, porque de noche es normal). |
 | `audioMin` | 15 | Audio: si la voz o el sonido fallaron en estos minutos y **no volvieron a sonar** → error ("Voz no suena…", "Sonido no suena…"); si fallaron pero después sonaron, o falla un video → aviso. Motivos: sonido automático bloqueado, archivo que no carga, voz que no avisa que terminó (cuelgue), sin parlantes, sin voz para el idioma. En el detalle se ven la voz usada y las voces instaladas en el equipo. |
 | `llamadasMin` / `fallosUmbral` | 5 / 3 | Llamadas a APIs: si un endpoint falla `fallosUmbral` veces en `llamadasMin` min y **ninguna** sale bien → error ("No logra llamar a…"); si algunas sí salen bien → aviso. Falla = sin respuesta (CORS, red, certificado) o HTTP 5xx; un 401/404 es respuesta de la API y no cuenta. |
 | `horario` | siempre | `{ "dias": [1,2,3,4,5,6], "desde": "07:00", "hasta": "21:00" }` (0 = domingo). Fuera de horario, una pantalla apagada no es incidente. |
@@ -122,6 +123,29 @@ casi todas a la vez (≥ 80 %) → "No llegan reportes" (problema del monitor o 
 desconectado**: si el monitor también lo ve caído en el servidor, no se duplica (ya hay incidente del servidor); si
 el servidor responde, es la red de la sucursal; si pasa en 3 o más sucursales → firewall/proxy/certificado de ese puerto.
 MongoDB guarda el último estado (`pantallas`) y los eventos 30 días (`pantallas_eventos`).
+
+### Tótems (`agentes/agente-totem.js`)
+
+El tótem (newUDT) es una app de escritorio, no una página: no puede cargar `rum.js`. El agente corre en el mismo PC,
+sin modificar la app, y reporta al mismo puerto de pantallas con `tipo: "totem"`. Requiere Node.js 18+.
+
+```
+node agente-totem.js --monitor https://test.dts.lat:3032 --config "<carpeta de newudt.exe>\data\flutter_assets\assets\config.json"
+```
+
+| Qué vigila | Cómo | En el panel |
+|---|---|---|
+| La app (`newudt.exe`) | Proceso de Windows; si cambia su hora de inicio, se reinició | 🔴 "Aplicación newudt.exe no responde" · ⚠️ "La aplicación se reinició" |
+| Servicio de impresión (:3005) | Abre y cierra la conexión TCP (no imprime) | 🔴 "Servicio de impresión :3005 no responde" |
+| Impresora de Windows (`nombre-Impresora` del config) | Estado de Windows: sin papel, tapa abierta, atascada, desconectada, tickets pegados en la cola > 2 min | 🔴 "Impresora …: sin papel" · ⚠️ "poco papel" |
+| Red hacia sus APIs (`urls-api` del config, sin la impresora ni el video) | Conexión TCP cada minuto, desde la red de la sucursal | 🔴 "Sin conexión con UDT-tramites, API_TICKET (test.dts.lat:3020)" (si el monitor ve la API bien en el servidor, lo dice: el problema es la red) |
+| Tickets impresos | Cuenta las líneas `Payload JSON impresion` del log (**no lee su contenido**) | "🎫 12 tickets hoy · último hace 4 min"; con `rum.horario`, aviso si no imprime en `ticketsSinMin` |
+| Impresiones fallidas | Líneas `La impresión no fue exitosa` del log | ≥ `fallosUmbral` (3) en 15 min → 🔴; 1–2 → ⚠️ |
+| Errores de la app | ERROR y WARNING del `error.log` (RUT enmascarados) | Agrupados; el mismo ERROR 3 veces en 5 min → 🔴 "Error repetido" |
+
+Opciones: `--log` (por defecto `Documentos\logs\error.log` del usuario), `--proceso` (newudt.exe), `--impresora`
+(o `ninguna`), `--nombre`, `--token`, `--latido`. Para que arranque con Windows, una tarea `ONLOGON` del **mismo usuario**
+que abre la app (lee su carpeta Documentos).
 
 ## SLO y presupuesto de error (pestaña "SLO / SLA")
 
