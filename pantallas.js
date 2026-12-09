@@ -196,7 +196,7 @@ class Pantallas {
       this.registrarError(p, m.e || {}, ahora);
     } else if (m.k === 'adios') {
       p.cerrado = ahora;
-      this.anotar(p, ahora, 'cierre', 'Página cerrada');
+      this.anotar(p, ahora, 'cierre', p.tipo === 'totem' ? 'Aplicación cerrada' : 'Página cerrada');
     }
 
     this.sucias.add(p.id);
@@ -337,7 +337,8 @@ class Pantallas {
   registrarTickets(p, tk, ahora) {
     const t = p.tickets || { historialFallidas: [] };
     t.hoy = entero(tk.hoy, 1e6) ?? t.hoy ?? 0;
-    const h = entero(tk.h, 30 * 86400e3);
+    // h = null: todavía no se imprime ningún ticket (entero(null) daría 0 = "recién").
+    const h = tk.h == null ? null : entero(tk.h, 30 * 86400e3);
     if (h != null) t.ultimo = ahora - h;
     const f = entero(tk.f, 1e4) || 0;
     t.historialFallidas = [...(t.historialFallidas || []).filter(([x]) => ahora - x < 3600e3), ...(f ? [[ahora, f]] : [])];
@@ -371,8 +372,30 @@ class Pantallas {
                 : 'Revisa que la impresora esté encendida, con el cable conectado y sin luces de error.',
       };
     }
+    if (/^Tickets por enviar/.test(c.nombre)) {
+      return {
+        detalle: `Sin conexión con el servidor: ${c.error}`,
+        causaExtra: ' El tótem sigue entregando tickets (los emite el proxy local), pero el servidor no los conoce todavía: no aparecen en las UAC hasta que se envíen.',
+        sugerencia: 'Revisa la red de la sucursal hacia el servidor. Los tickets pendientes se envían solos con el próximo ticket que se saque cuando vuelva la conexión.',
+      };
+    }
+    if (/^Proxy local/.test(c.nombre)) {
+      return { detalle: `${c.nombre} no responde`, causaExtra: '', sugerencia: 'La UDT no puede pedir trámites ni sacar tickets sin el proxy: revisa en el equipo que proxyfila esté corriendo (puerto 3023).' };
+    }
+    if (/^Lector de c[oó]digo/.test(c.nombre)) {
+      return { detalle: `${c.nombre} no responde`, causaExtra: '', sugerencia: 'Revisa en el equipo el servicio del lector de código de barras y que el lector esté conectado.' };
+    }
+    if (/^Configuraci[oó]n/.test(c.nombre)) {
+      return { detalle: 'Tótem sin configurar', causaExtra: '', sugerencia: 'En el equipo, ejecuta el asistente de monitorApp (python main.py --setup); hasta entonces la aplicación no se abre.' };
+    }
     if (/impresi[oó]n/i.test(c.nombre)) {
       return { detalle: `${c.nombre} no responde`, causaExtra: '', sugerencia: 'Revisa en el equipo que el servicio de impresión esté corriendo (puerto 3005).' };
+    }
+    if (/colgada/.test(c.error || '')) {
+      return { detalle: `${c.nombre} colgada (no responde)`, causaExtra: '', sugerencia: 'La ventana de la aplicación está congelada: ciérrala y ábrela de nuevo (monitorApp la reabre sola si se cierra).' };
+    }
+    if (/dej[oó] de intentar/.test(c.error || '')) {
+      return { detalle: `${c.nombre} no logra abrir`, causaExtra: '', sugerencia: 'monitorApp intentó abrirla varias veces sin éxito: revisa en el equipo la ruta de la aplicación (processes.json) y su log, y reinicia monitorApp.' };
     }
     return { detalle: `${c.nombre} no responde`, causaExtra: '', sugerencia: 'Revisa en el equipo que la aplicación esté abierta; si se cerró, ábrela de nuevo.' };
   }
@@ -422,8 +445,12 @@ class Pantallas {
       if (!enHorario(ahora, op.horario, zona)) return { nivel: 'inactiva', detalle: `Sin reportes desde las ${reloj(p.ultimoLatido, zona)} (fuera de horario)` };
       return {
         nivel: 'error', problema: 'latido', detalle: `Sin reportes desde las ${reloj(p.ultimoLatido, zona)}`,
-        causa: `La pantalla dejó de reportar a las ${reloj(p.ultimoLatido, zona)} sin cerrar la página: el equipo se apagó, el navegador se colgó o la sucursal perdió internet.`,
-        sugerencia: 'Revisa que el equipo esté encendido y con red; si lo está, recarga la página del navegador.',
+        causa: p.tipo === 'totem'
+          ? `El tótem dejó de reportar a las ${reloj(p.ultimoLatido, zona)} sin que la aplicación avisara que se cerraba: la app se cayó o se colgó, el equipo se apagó o la sucursal perdió internet.`
+          : `La pantalla dejó de reportar a las ${reloj(p.ultimoLatido, zona)} sin cerrar la página: el equipo se apagó, el navegador se colgó o la sucursal perdió internet.`,
+        sugerencia: p.tipo === 'totem'
+          ? 'Revisa que el equipo esté encendido y con red, y que la aplicación del tótem esté abierta; si está congelada, ciérrala y ábrela de nuevo.'
+          : 'Revisa que el equipo esté encendido y con red; si lo está, recarga la página del navegador.',
       };
     }
 
