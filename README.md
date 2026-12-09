@@ -10,7 +10,7 @@ MongoDB y muestra los resultados en dos páginas:
 - `/servidores` — **Servidores**: agregar un servidor escribiendo solo su dominio (Directo,
   Con gateway :3022 o Con proxy :3023), re-detectar sus APIs o eliminarlo (pide confirmación).
 
-Las páginas solo visualizan. El monitoreo lo hace el proceso `monitor.js`, que sigue
+Las páginas solo visualizan. El monitoreo lo hace el proceso `src/monitor.js`, que sigue
 funcionando aunque nadie tenga la página abierta.
 
 ## Dónde queda cada cosa
@@ -21,6 +21,27 @@ funcionando aunque nadie tenga la página abierta.
 | Resumen diario CSV | `reportes/resumen-AAAA-MM-DD.csv` (se genera solo después de medianoche) y descarga desde el dashboard |
 | Cambios de estado | `logs/eventos.log` |
 | Revisiones que no se pudieron guardar (Mongo caído) | `logs/pendientes.jsonl` — se suben solas cuando Mongo vuelve |
+
+## Estructura del código
+
+En la raíz quedan solo la configuración y los datos (`servidores.json`,
+`credenciales.json`, `logs/`, `reportes/`, `public/`). El código está en `src/`:
+
+| Carpeta | Qué hace |
+|---|---|
+| `src/monitor.js` | Punto de entrada: arma las piezas y arranca los ciclos |
+| `src/config/` | `Config` (singleton: `Config.obtener()`) y el catálogo de APIs |
+| `src/revision/` | Revisa cada API: directa, vía gateway, MongoDB y certificados SSL |
+| `src/diagnostico/` | Traduce cada error a causa y sugerencia |
+| `src/estado/` | Estado actual que ven las páginas |
+| `src/incidentes/` | Agrupa las fallas por causa y abre/cierra incidentes |
+| `src/historial/` | Guarda cada revisión en MongoDB, analítica y resumen diario |
+| `src/slo/` | Objetivo y presupuesto de error del mes |
+| `src/pantallas/` | Lo que reportan visores, UAC y tótems con `rum.js` |
+| `src/servidores/` | Agregar, re-detectar y administrar servidores |
+| `src/http/` | Dashboard y puerto público de las pantallas |
+
+`agentes/agente-totem.js` es un programa aparte que corre en los PC de los tótems.
 
 ## Instalación en test.dts.lat (con MobaXterm)
 
@@ -50,15 +71,21 @@ ciérralo: si no, cada revisión se guarda dos veces.
 ### Comandos útiles
 ```bash
 pm2 status
-pm2 restart monitor-apis     # después de cambiar código o catalogo.js
+pm2 restart monitor-apis     # después de cambiar código o src/config/catalogo.js
 pm2 logs monitor-apis
-node descubrir.js            # volver a detectar las APIs de cada servidor
+npm run descubrir            # volver a detectar las APIs de cada servidor
 ```
 Los cambios en `servidores.json` y `credenciales.json` se toman en la siguiente revisión, sin reiniciar.
 El puerto (`puertoDashboard`) y el SSL se leen solo al arrancar: después de cambiarlos, `pm2 restart monitor-apis`.
 **En test.dts.lat los puertos los fija `ecosystem.config.js`** (`PUERTO_DASHBOARD=3030`, `PUERTO_RUM=3031`), que manda
 sobre `servidores.json`. Después de cambiar ese archivo hay que recargarlo: `pm2 restart ecosystem.config.js --update-env`
 (un `pm2 restart monitor-apis` solo NO toma variables nuevas).
+
+**Al actualizar desde una versión anterior a `src/`**, pm2 todavía apunta al
+`monitor.js` de la raíz, que ya no existe. Hay que registrarlo de nuevo una vez:
+```bash
+pm2 delete monitor-apis && pm2 start ecosystem.config.js && pm2 save
+```
 
 ## Configuración (`servidores.json`)
 
