@@ -3,6 +3,8 @@
 import { AlmacenLocal } from '../comun/almacen-local.js';
 import { ClienteMonitor } from '../comun/cliente-monitor.js';
 import { Config } from '../comun/config.js';
+import { porId } from '../comun/dom.js';
+import { alRedimensionar, CicloDeCarga } from '../comun/planificador.js';
 import { AjustadorGrilla } from './ajustador-grilla.js';
 import {
   compararServidores,
@@ -10,7 +12,6 @@ import {
   contarNiveles,
 } from './dominio.js';
 import { FiltroServidores } from './filtro.js';
-import { esperaHastaProxima, Planificador } from './planificador.js';
 import { ServidoresAbiertos } from './servidores-abiertos.js';
 import { textoMeta } from './vista-meta.js';
 import { resumenHtml } from './vista-resumen.js';
@@ -25,37 +26,37 @@ class PanelEstadoVivo {
   #abiertos;
   #almacen;
   #grilla;
-  #planificador;
   #config;
+  #ciclo;
   #datos = null;
 
-  constructor({ ui, cliente, abiertos, almacen, grilla, planificador }) {
+  constructor({ ui, cliente, abiertos, almacen, grilla }) {
     this.#ui = ui;
     this.#cliente = cliente;
     this.#abiertos = abiertos;
     this.#almacen = almacen;
     this.#grilla = grilla;
-    this.#planificador = planificador;
     this.#config = Config.obtener();
+    this.#ciclo = new CicloDeCarga(() => this.#cargar());
   }
 
   iniciar() {
+    const t = this.#config.tiempos;
     this.#restaurarPreferencias();
     this.#conectarEventos();
-    this.cargar();
-    setInterval(() => this.#pintarMeta(), this.#config.tiempos.refrescoMetaMs);
+    this.#ciclo.iniciar();
+    setInterval(() => this.#pintarMeta(), t.refrescoMetaMs);
+    alRedimensionar(() => this.#grilla.ajustar(), t.redimensionMs);
   }
 
-  async cargar() {
-    this.#planificador.cancelar();
+  async #cargar() {
     try {
       this.#datos = await this.#cliente.estado();
       this.#pintar();
     } catch {
       this.#ui.meta.textContent = '⚠ No se pudo conectar con el monitor';
     }
-    const espera = esperaHastaProxima(this.#datos);
-    this.#planificador.programar(() => this.cargar(), espera);
+    return this.#datos;
   }
 
   async #revisarAhora() {
@@ -66,7 +67,7 @@ class PanelEstadoVivo {
       this.#datos = await this.#cliente.revisar();
       this.#pintar();
     } catch {
-      // El próximo ciclo de cargar() vuelve a intentarlo.
+      // El próximo ciclo de carga vuelve a intentarlo.
     }
     boton.disabled = false;
     boton.textContent = 'Revisar ahora';
@@ -143,47 +144,23 @@ class PanelEstadoVivo {
 
   #conectarEventos() {
     const ui = this.#ui;
-    const pintar = () => this.#pintar();
     ui.grilla.addEventListener('click', (e) => this.#alternarTarjeta(e));
     ui.contraer.addEventListener('click', () => this.#contraerTodo());
-    ui.buscar.addEventListener('input', pintar);
+    ui.buscar.addEventListener('input', () => this.#pintar());
     ui.soloProblemas.addEventListener(
       'change',
       () => this.#guardarSoloProblemas(),
     );
     ui.revisar.addEventListener('click', () => this.#revisarAhora());
     addEventListener('keydown', (e) => this.#alPresionarTecla(e));
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) this.cargar();
-    });
-    this.#ajustarAlRedimensionar();
   }
-
-  #ajustarAlRedimensionar() {
-    let pendiente;
-    const espera = this.#config.tiempos.redimensionMs;
-    addEventListener('resize', () => {
-      clearTimeout(pendiente);
-      pendiente = setTimeout(() => this.#grilla.ajustar(), espera);
-    });
-  }
-}
-
-function elementosUi() {
-  const $ = (id) => document.getElementById(id);
-  return {
-    resumen: $('resumen'),
-    buscar: $('buscar'),
-    soloProblemas: $('soloProblemas'),
-    contraer: $('contraer'),
-    revisar: $('revisar'),
-    meta: $('meta'),
-    grilla: $('grilla'),
-  };
 }
 
 function crearPanel() {
-  const ui = elementosUi();
+  const ui = porId([
+    'resumen', 'buscar', 'soloProblemas', 'contraer',
+    'revisar', 'meta', 'grilla',
+  ]);
   const almacen = new AlmacenLocal();
   const abiertos = new ServidoresAbiertos(almacen);
   abiertos.abrirDesdeUrl(location.search);
@@ -193,7 +170,6 @@ function crearPanel() {
     abiertos,
     cliente: new ClienteMonitor(),
     grilla: new AjustadorGrilla(ui.grilla, document.body, ui.contraer),
-    planificador: new Planificador(),
   });
 }
 

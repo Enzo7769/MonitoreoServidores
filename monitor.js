@@ -1089,9 +1089,9 @@ function enviarPagina(res, archivo) {
   fs.createReadStream(path.join(__dirname, 'public', archivo)).pipe(res);
 }
 
-// CSS y JS de las páginas: solo dentro de public/css y public/js.
+// CSS y JS de las páginas: solo dentro de public/assets/{css,js}.
 const CARPETA_PUBLICA = path.join(__dirname, 'public');
-const RUTA_ESTATICA = /^\/(css|js)\//;
+const RUTA_ESTATICA = /^\/assets\/(css|js)\//;
 const TIPOS_ESTATICOS = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
