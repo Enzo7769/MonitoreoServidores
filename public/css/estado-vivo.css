@@ -1,0 +1,438 @@
+/* Estilos de la página "Estado en vivo" (index.html). */
+
+:root {
+  --bg: #f4f5f7;
+  --card: #ffffff;
+  --text: #1d2330;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --ok: #16a34a;
+  --ok-bg: #dcfce7;
+  --aviso: #d97706;
+  --aviso-bg: #fef3c7;
+  --error: #dc2626;
+  --error-bg: #fee2e2;
+  --pend: #9ca3af;
+  --accent: #2563eb;
+  --mant: #4f6bb3;
+  --mant-bg: #e8edf8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115;
+    --card: #181b22;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --line: #2a2f3a;
+    --ok: #22c55e;
+    --ok-bg: #12301f;
+    --aviso: #f59e0b;
+    --aviso-bg: #3a2a0a;
+    --error: #f87171;
+    --error-bg: #3b1414;
+    --pend: #6b7280;
+    --accent: #60a5fa;
+    --mant: #8fa6e6;
+    --mant-bg: #1c2438;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* ---- Encabezado ---------------------------------------------------- */
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  padding: 12px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+}
+h1 { font-size: 18px; margin: 0; }
+nav { display: flex; gap: 4px; align-self: stretch; margin: -12px 0; }
+nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 600;
+  border-bottom: 3px solid transparent;
+}
+nav a.activa { color: var(--accent); border-bottom-color: var(--accent); }
+
+.resumen { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.aviso { background: var(--aviso-bg); color: var(--aviso); }
+.chip.error { background: var(--error-bg); color: var(--error); }
+.chip.sinacceso { background: var(--line); color: var(--muted); }
+.chip.mantencion { background: var(--mant-bg); color: var(--mant); }
+
+.controles {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.controles input[type=search] {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  width: 180px;
+}
+button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled { opacity: .6; cursor: wait; }
+#contraer {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.meta { color: var(--muted); font-size: 12px; }
+
+/* ---- Grilla y tarjetas de servidor --------------------------------- */
+
+main {
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  align-items: start;
+}
+.srv {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.srv.error { border-color: var(--error); }
+.srv.aviso { border-color: var(--aviso); }
+.srv.mantencion { border-color: var(--mant); }
+.srv.cerrado .lista { display: none; }
+
+.srv-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  user-select: none;
+}
+.srv-head h2 {
+  font-size: 15px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: .4em;
+  min-width: 0;
+}
+.srv-head .host { color: var(--muted); font-size: 12px; }
+.srv-head .cuenta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.nombre-srv {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.etiqueta-demo {
+  flex: none;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  color: #fff;
+  background: #7c3aed;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 1.3;
+}
+.estado-txt { display: none; }
+.srv.ok .estado-txt { color: var(--ok); }
+.srv.aviso .estado-txt { color: var(--aviso); }
+.srv.error .estado-txt { color: var(--error); }
+.srv.mantencion .estado-txt { color: var(--mant); }
+
+.ssl { font-weight: 700; white-space: nowrap; }
+.ssl.aviso { color: var(--aviso); }
+.ssl.error { color: var(--error); }
+
+/* ---- Lista de APIs ------------------------------------------------- */
+
+.lista { list-style: none; margin: 0; padding: 4px 0; }
+.seccion {
+  padding: 8px 14px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+.vacio { padding: 14px; color: var(--muted); }
+
+.api {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 5px 14px;
+}
+.api:hover { background: var(--bg); }
+.api .nombre {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.api .puerto { color: var(--muted); font-weight: 400; }
+.api .ms {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.api .detalle {
+  grid-column: 2 / 4;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.api.error .detalle .txt { color: var(--error); font-weight: 600; }
+.api.aviso .detalle .txt { color: var(--aviso); }
+.api.sinacceso .nombre { color: var(--muted); }
+
+/* Punto de color y barras del historial según el nivel. */
+.punto {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pend);
+}
+.api.ok > .punto,
+.srv.ok > .srv-head .punto,
+.hist i.ok { background: var(--ok); }
+.api.aviso > .punto,
+.srv.aviso > .srv-head .punto,
+.hist i.aviso { background: var(--aviso); }
+.api.error > .punto,
+.srv.error > .srv-head .punto,
+.hist i.error { background: var(--error); }
+.srv.mantencion > .srv-head .punto { background: var(--mant); }
+.api.sinacceso > .punto {
+  background: transparent;
+  border: 2px solid var(--pend);
+}
+.hist { display: flex; gap: 1px; align-items: center; }
+.hist i {
+  width: 4px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--pend);
+  display: block;
+}
+
+/* ---- Notas y datos extra bajo cada API ----------------------------- */
+
+.nota-mantencion,
+.nota-deriva {
+  list-style: none;
+  margin: 6px 14px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.nota-mantencion {
+  background: var(--mant-bg);
+  border-left: 3px solid var(--mant);
+}
+.nota-deriva {
+  background: var(--aviso-bg);
+  border-left: 3px solid var(--aviso);
+}
+.nota-deriva a { color: var(--accent); }
+
+.momentanea {
+  grid-column: 2 / 4;
+  font-size: 11.5px;
+  color: var(--aviso);
+}
+.contrato {
+  grid-column: 2 / 4;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.contrato .dep.ok { color: var(--ok); }
+.contrato .dep.caido { color: var(--error); font-weight: 600; }
+.contrato .dep.degradado { color: var(--aviso); }
+.contrato .reinicio { color: var(--aviso); font-weight: 600; }
+.contrato .catalogo { font-style: italic; }
+
+/* Diagnóstico de una API con falla. */
+.diag {
+  grid-column: 2 / 4;
+  margin: 6px 0 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  background: var(--error-bg);
+  border-left: 3px solid var(--error);
+  display: grid;
+  gap: 5px;
+}
+.api.aviso .diag {
+  background: var(--aviso-bg);
+  border-left-color: var(--aviso);
+}
+.diag b { color: var(--text); }
+.diag .tipo-error {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  color: var(--error);
+}
+.api.aviso .diag .tipo-error { color: var(--aviso); }
+.diag code {
+  font: 11.5px/1.4 ui-monospace, Consolas, monospace;
+  color: var(--muted);
+  word-break: break-all;
+}
+.diag .meta-diag { color: var(--muted); font-size: 11.5px; }
+
+/* ---- Modo "pantalla llena" ----------------------------------------- */
+/* Todos contraídos: las tarjetas ocupan la pantalla sin scroll.       */
+/* Las columnas las calcula AjustadorGrilla según la ventana.          */
+
+body.lleno {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+body.lleno main {
+  flex: 1;
+  min-height: 0;
+  grid-auto-rows: minmax(0, 1fr);
+  align-items: stretch;
+  overflow: hidden;
+}
+body.lleno .srv {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-left-width: 6px;
+  container-type: size;
+  cursor: pointer;
+  transition: transform .12s, box-shadow .12s;
+}
+body.lleno .srv:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .08);
+}
+body.lleno .srv.ok { border-left-color: var(--ok); }
+body.lleno .srv.mantencion {
+  border-left-color: var(--mant);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--card) 0 14px,
+    var(--mant-bg) 14px 16px
+  );
+}
+body.lleno .srv-head {
+  border-bottom: 0;
+  height: 100%;
+  padding: 0 clamp(10px, 6cqw, 22px);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  row-gap: 2px;
+  align-content: center;
+}
+body.lleno .srv-head .punto {
+  grid-row: 1 / 3;
+  width: clamp(10px, 14cqh, 18px);
+  height: clamp(10px, 14cqh, 18px);
+}
+body.lleno .srv-head h2 { font-size: clamp(14px, 22cqh, 26px); }
+body.lleno .srv-head .host {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: clamp(11px, 11cqh, 14px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.lleno .srv-head .cuenta {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: clamp(12px, 15cqh, 20px);
+  font-weight: 700;
+  color: var(--text);
+  text-align: right;
+}
+body.lleno .estado-txt {
+  display: block;
+  grid-column: 3;
+  grid-row: 2;
+  font-size: clamp(11px, 11cqh, 14px);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+body.lleno .etiqueta-demo { font-size: clamp(9px, 9cqh, 12px); }
+
+@container (max-height: 46px) {
+  .srv-head .host,
+  .estado-txt { display: none !important; }
+}
+
+/* ---- Pantallas chicas ---------------------------------------------- */
+
+@media (max-width: 600px) {
+  header { padding: 10px 16px; }
+  main { padding: 12px; gap: 10px; }
+  body:not(.lleno) main { grid-template-columns: 1fr; }
+  .controles { margin-left: 0; width: 100%; }
+  .controles input[type=search] { flex: 1; }
+}

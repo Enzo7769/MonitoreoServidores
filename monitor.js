@@ -1089,6 +1089,26 @@ function enviarPagina(res, archivo) {
   fs.createReadStream(path.join(__dirname, 'public', archivo)).pipe(res);
 }
 
+// CSS y JS de las páginas: solo dentro de public/css y public/js.
+const CARPETA_PUBLICA = path.join(__dirname, 'public');
+const RUTA_ESTATICA = /^\/(css|js)\//;
+const TIPOS_ESTATICOS = {
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+};
+
+// true si la ruta era un archivo estático y ya se respondió.
+function enviarEstatico(res, pathname) {
+  if (!RUTA_ESTATICA.test(pathname)) return false;
+  const ruta = path.normalize(path.join(CARPETA_PUBLICA, pathname));
+  const tipo = TIPOS_ESTATICOS[path.extname(ruta)];
+  const dentro = ruta.startsWith(CARPETA_PUBLICA + path.sep);
+  if (!tipo || !dentro || !fs.existsSync(ruta)) return false;
+  res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-cache' });
+  fs.createReadStream(ruta).pipe(res);
+  return true;
+}
+
 // Ruta del JSON: absoluta se usa tal cual; relativa, desde esta carpeta.
 function rutaConfig(valor) {
   return path.isAbsolute(valor) ? valor : path.join(__dirname, valor);
@@ -1294,6 +1314,7 @@ const servidor = (opcionesHttps ? https : http).createServer(
     if (url.pathname === '/dashboard') return enviarPagina(res, 'dashboard.html');
     if (url.pathname === '/resumen') return enviarPagina(res, 'resumen.html');
     if (url.pathname === '/' || url.pathname === '/index.html') return enviarPagina(res, 'index.html');
+    if (enviarEstatico(res, url.pathname)) return;
 
     res.writeHead(404);
     res.end('No encontrado');
